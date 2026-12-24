@@ -8,3 +8,4 @@ $('form').addEventListener('submit', async e => {
   const r = await window.desktop.saveAddress($('address').value);
   if (r.error) { $('msg').textContent = r.error; $('go').disabled = false; }
 });
+$('local').addEventListener('click', () => { $('local').disabled = true; window.desktop.useLocal(); });

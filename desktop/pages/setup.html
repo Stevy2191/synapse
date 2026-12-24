@@ -1,4 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:"><title>Connect to Synapse</title><link rel="stylesheet" href="style.css"></head><body>
-<h1>Connect to your Synapse</h1><p>Enter the address you use to open Synapse in the browser.</p>
-<form id="form"><input id="address" placeholder="https://notes.example.com" autofocus autocapitalize="off" spellcheck="false"><div class="row"><button id="go">Connect</button></div></form>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:"><title>Synapse</title><link rel="stylesheet" href="style.css"></head><body>
+<h1>Where should your notes be?</h1>
+<div class="card"><b>On this Mac only</b><p>No server and no sign-in. Your notes, recordings and transcripts stay on this Mac.</p><button id="local">Use on this Mac</button></div>
+<div class="card"><b>On my Synapse server</b><p>The same notes as in your browser and on your other devices.</p>
+<form id="form"><input id="address" aria-label="Synapse address" placeholder="https://notes.example.com" autocapitalize="off" spellcheck="false"><div class="row"><button id="go">Connect</button></div></form></div>
 <p id="msg" class="error" role="alert"></p><script src="setup.js"></script></body></html>

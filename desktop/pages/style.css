@@ -7,3 +7,4 @@ button.plain { background: #2a2a3a; } button:disabled { opacity: .5; cursor: def
 .row { display: flex; gap: 10px; margin: 16px 0; } .error { color: #fca5a5; }
 .meter { height: 10px; border-radius: 5px; background: #242433; overflow: hidden; margin: 4px 0 14px; } .meter i { display: block; height: 100%; width: 0; background: #34d399; }
 pre { white-space: pre-wrap; background: #181822; padding: 12px; border-radius: 8px; font-size: 12px; user-select: text; } audio { width: 100%; } [hidden] { display: none !important; }
+.card { border: 1px solid #2a2a3a; border-radius: 12px; padding: 18px; margin: 16px 0; } .card p { margin: 4px 0 12px; } .card .row { margin: 12px 0 0; }

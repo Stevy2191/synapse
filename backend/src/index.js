@@ -181,7 +181,7 @@ startMeetings();
 purgeOrphanChatFiles();
 setInterval(purgeOrphanChatFiles, 6 * 60 * 60 * 1000).unref();
 
-const server = app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, process.env.HOST || '0.0.0.0', () => {
   console.log(`🧠 Synapse running on port ${PORT}`);
 });
 attachCollab(server); // live editing together: WebSocket at /api/collab

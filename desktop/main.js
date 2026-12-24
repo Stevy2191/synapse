@@ -1,11 +1,12 @@
-// Synapse for the Mac (test build). Opens the person's own Synapse server in a window and lets it record
-// both sides of a call: the microphone + the computer's sound, without the screen-sharing window.
+// Synapse for the Mac (test build). Either runs a whole Synapse on this Mac (local.js) or opens the person's
+// own server, and records both sides of a call: microphone + the computer's sound, no screen-sharing window.
 import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, net, protocol, session, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { cleanAddress, mayUse, originOf } from './lib.js';
+import { cleanAddress, mayUse, originOf, signInCode } from './lib.js';
+import { localSession, startLocal, stopLocal } from './local.js';
 
 const DIR = import.meta.dirname;
 const PAGES = path.join(DIR, 'pages');
@@ -14,7 +15,9 @@ if (process.env.SYNAPSE_USER_DATA) app.setPath('userData', process.env.SYNAPSE_U
 
 const configFile = path.join(app.getPath('userData'), 'config.json');
 const readConfig = () => { try { return JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { return {}; } };
-const server = cleanAddress(readConfig().server);
+const local = readConfig().mode === 'local';
+let server = local ? null : cleanAddress(readConfig().server); // local: known once it has started
+app.userAgentFallback = `${app.userAgentFallback} SynapseApp/${app.getVersion()}`; // the sign-in page looks for this
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 // Recording is only allowed on https pages. The person chose this server, so plain http at home counts too.
@@ -46,21 +49,62 @@ const openOutside = url => { if (/^(https?|mailto):/i.test(url)) shell.openExter
 function show(win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
 
 function openSynapse() {
-  if (!server) return openSetup();
+  if (!server) return local ? undefined : openSetup(); // local: opens by itself when ready
   if (mainWindow) return show(mainWindow);
-  mainWindow = new BrowserWindow({ width: 1320, height: 860, minWidth: 420, minHeight: 400, title: 'Synapse', backgroundColor: '#0f0f14', webPreferences });
+  mainWindow = new BrowserWindow({ width: 1320, height: 860, minWidth: 420, minHeight: 400, title: 'Synapse', backgroundColor: '#0f0f14', webPreferences: { ...webPreferences, preload: path.join(DIR, 'synapse-preload.cjs') } });
   hideOnClose(mainWindow);
   const wc = mainWindow.webContents;
   wc.on('will-navigate', (e, url) => { if (originOf(url) !== server) { e.preventDefault(); openOutside(url); } });
   wc.setWindowOpenHandler(({ url }) => {
     // Blank windows are Synapse's own sign-in pop-ups (OneDrive, Google Drive).
+    if (originOf(url) === server && new URL(url).pathname === '/desktop-signin') { openOutside(url); return { action: 'deny' }; }
     if (!url || url === 'about:blank' || originOf(url) === server) return { action: 'allow', overrideBrowserWindowOptions: { webPreferences } };
     openOutside(url);
     return { action: 'deny' };
   });
+  if (local) keepSignedIn(wc);
   wc.on('did-fail-load', (e, code, text, url, isMain) => { if (isMain && code !== -3) openSetup(`Couldn’t open ${server} (${text}).`); });
-  mainWindow.loadURL(server);
+  if (local) signInLocal(wc).catch(err => openSetup(err.message)); else mainWindow.loadURL(server);
 }
+
+/** This Mac's own Synapse has one person and no password screen: put a fresh session in the page, then open it. */
+let signingIn = null;
+function signInLocal(wc) {
+  signingIn ||= signInOnce(wc).finally(() => { signingIn = null; });
+  return signingIn;
+}
+async function signInOnce(wc) {
+  const s = await localSession();
+  await wc.loadURL(`${server}/api/health`); // same address, but the app isn't running yet
+  await wc.executeJavaScript(`{
+    let d = {}; try { d = JSON.parse(localStorage.getItem('synapse-store')) || {}; } catch {}
+    d.state = { ...d.state, token: ${JSON.stringify(s.token)}, user: ${JSON.stringify(s.user)} };
+    localStorage.setItem('synapse-store', JSON.stringify({ version: 0, ...d }));
+  }`);
+  await wc.loadURL(server);
+}
+/** Sessions last a week; when one ends (or "Log out" is used) the sign-in page would ask for a password nobody has. */
+function keepSignedIn(wc) {
+  let last = 0;
+  const check = (e, url) => {
+    if (originOf(url) !== server || new URL(url).pathname !== '/login' || Date.now() - last < 5000) return;
+    last = Date.now();
+    setTimeout(() => signInLocal(wc).catch(err => console.error(err)), 300); // let the page finish going there
+  };
+  wc.on('did-navigate', check);
+  wc.on('did-navigate-in-page', check);
+}
+
+// Back from the browser after signing in there: synapse://signin?code=…
+let waitingCode = null;
+function browserSignIn(url) {
+  const code = signInCode(url);
+  if (!code || local) return;
+  if (!app.isReady() || !server) { waitingCode = code; return; }
+  openSynapse();
+  mainWindow.loadURL(`${server}/login?desktop_code=${encodeURIComponent(code)}`);
+}
+app.on('open-url', (e, url) => { e.preventDefault(); browserSignIn(url); });
 
 function smallWindow(page, opts, params = '') {
   const win = new BrowserWindow({ width: 560, height: 640, title: 'Synapse', backgroundColor: '#0f0f14', ...opts, webPreferences: { ...webPreferences, preload: path.join(DIR, 'preload.cjs') } });
@@ -72,7 +116,7 @@ function smallWindow(page, opts, params = '') {
 
 function openSetup(problem = '') {
   if (setupWindow) setupWindow.destroy();
-  setupWindow = smallWindow('setup.html', { height: 420, resizable: false }, `?${new URLSearchParams({ server: server || '', problem })}`);
+  setupWindow = smallWindow('setup.html', { height: 560, resizable: false }, `?${new URLSearchParams({ server: readConfig().server || '', problem })}`);
   setupWindow.on('closed', () => { setupWindow = null; });
 }
 
@@ -90,7 +134,7 @@ function menus() {
   const items = [
     { label: 'Open Synapse', click: openSynapse },
     { label: 'Test call recording…', click: openTest },
-    { label: 'Change Synapse address…', click: () => openSetup() },
+    { label: 'Where my notes are…', click: () => openSetup() },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Synapse', submenu: [{ role: 'about' }, { type: 'separator' }, ...items.slice(1), { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
@@ -121,6 +165,13 @@ function permissions() {
   });
 }
 
+function saveAndRestart(changes) {
+  fs.mkdirSync(path.dirname(configFile), { recursive: true });
+  fs.writeFileSync(configFile, JSON.stringify({ ...readConfig(), ...changes }));
+  app.relaunch(); // the address is needed before the browser engine starts
+  app.quit();
+}
+
 function ipc() {
   const own = e => originOf(e.senderFrame?.url || '') === 'app://synapse';
   ipcMain.handle('save-address', async (e, input) => {
@@ -134,12 +185,19 @@ function ipc() {
     } catch (err) {
       return { error: `Synapse didn’t answer at ${address} (${err.message}).` };
     }
-    fs.mkdirSync(path.dirname(configFile), { recursive: true });
-    fs.writeFileSync(configFile, JSON.stringify({ ...readConfig(), server: address }));
-    quitting = true;
-    app.relaunch(); // the address is needed before the browser engine starts
-    app.quit();
+    saveAndRestart({ mode: 'server', server: address });
     return { ok: true };
+  });
+  ipcMain.handle('use-local', e => { if (own(e)) saveAndRestart({ mode: 'local' }); });
+  // prompt() in Synapse (synapse-preload.cjs): the page waits until event.returnValue is set.
+  ipcMain.on('prompt', (e, message, value) => {
+    if (!mainWindow || e.sender !== mainWindow.webContents || originOf(e.senderFrame?.url || '') !== server) { e.returnValue = null; return; }
+    const win = smallWindow('prompt.html', { width: 460, height: 210, resizable: false, minimizable: false, parent: mainWindow, modal: true, title: '' },
+      `?${new URLSearchParams({ message: String(message).slice(0, 500), value: String(value).slice(0, 5000) })}`);
+    let answer = null;
+    const got = (ev, v) => { if (ev.sender !== win.webContents) return; answer = typeof v === 'string' ? v : null; win.close(); };
+    ipcMain.on('prompt-answer', got);
+    win.once('closed', () => { ipcMain.off('prompt-answer', got); e.returnValue = answer; });
   });
   ipcMain.handle('info', e => own(e) ? {
     version: app.getVersion(), electron: process.versions.electron, system: mac ? `macOS ${process.getSystemVersion()}` : os.version(), arch: process.arch,
@@ -154,12 +212,21 @@ else {
   app.on('second-instance', openSynapse);
   app.on('activate', openSynapse);
   app.on('before-quit', () => { quitting = true; });
+  // Let this Mac's own Synapse close its database properly before the app goes away.
+  let stopped = false;
+  app.on('will-quit', e => { if (local && !stopped) { e.preventDefault(); stopLocal().finally(() => { stopped = true; app.quit(); }); } });
   app.on('window-all-closed', () => { /* stays in the menu bar */ });
   app.whenReady().then(() => {
     protocol.handle('app', req => {
       const name = path.basename(new URL(req.url).pathname);
       return fs.existsSync(path.join(PAGES, name)) ? net.fetch(pathToFileURL(path.join(PAGES, name)).toString()) : new Response('Not found', { status: 404 });
     });
-    permissions(); ipc(); menus(); openSynapse();
+    permissions(); ipc(); menus();
+    if (local) {
+      startLocal({ dir: path.join(app.getPath('userData'), 'Synapse'), onRestart: () => { if (mainWindow) signInLocal(mainWindow.webContents).catch(err => openSetup(err.message)); } })
+        .then(address => { server = address; openSynapse(); })
+        .catch(err => openSetup(`Synapse couldn’t start on this Mac (${err.message}).`));
+    } else openSynapse();
+    if (waitingCode && server) browserSignIn(`synapse://signin?code=${waitingCode}`);
   });
 }

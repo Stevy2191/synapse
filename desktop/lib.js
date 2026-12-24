@@ -30,3 +30,12 @@ export function mayUse(permission, origin, server) {
   const o = originOf(origin);
   return !!o && (o === 'app://synapse' || o === server);
 }
+
+/** The one-time code in a synapse://signin?code=… link, or null. */
+export function signInCode(url) {
+  try {
+    const u = new URL(url);
+    const code = u.searchParams.get('code');
+    return u.protocol === 'synapse:' && u.host === 'signin' && /^[A-Za-z0-9_-]{16,64}$/.test(code) ? code : null;
+  } catch { return null; }
+}
