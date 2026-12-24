@@ -68,6 +68,15 @@ function openSynapse() {
 }
 
 /** This Mac's own Synapse has one person and no password screen: put a fresh session in the page, then open it. */
+/** loadURL fails when the page itself was just going somewhere else; then simply go again. */
+async function load(wc, url) {
+  for (let i = 1; ; i++) {
+    try { return await wc.loadURL(url); } catch (err) {
+      if (i >= 5) throw err;
+      await new Promise(resolve => setTimeout(resolve, 200 * i));
+    }
+  }
+}
 let signingIn = null;
 function signInLocal(wc) {
   signingIn ||= signInOnce(wc).finally(() => { signingIn = null; });
@@ -75,20 +84,21 @@ function signInLocal(wc) {
 }
 async function signInOnce(wc) {
   const s = await localSession();
-  await wc.loadURL(`${server}/api/health`); // same address, but the app isn't running yet
+  await load(wc, `${server}/api/health`); // same address, but the app isn't running yet
   await wc.executeJavaScript(`{
     let d = {}; try { d = JSON.parse(localStorage.getItem('synapse-store')) || {}; } catch {}
     d.state = { ...d.state, token: ${JSON.stringify(s.token)}, user: ${JSON.stringify(s.user)} };
     localStorage.setItem('synapse-store', JSON.stringify({ version: 0, ...d }));
   }`);
-  await wc.loadURL(server);
+  await load(wc, server);
 }
 /** Sessions last a week; when one ends (or "Log out" is used) the sign-in page would ask for a password nobody has. */
 function keepSignedIn(wc) {
-  let last = 0;
+  let recent = []; // if signing in never sticks, stop instead of reloading for ever
   const check = (e, url) => {
-    if (originOf(url) !== server || new URL(url).pathname !== '/login' || Date.now() - last < 5000) return;
-    last = Date.now();
+    if (originOf(url) !== server || new URL(url).pathname !== '/login' || signingIn) return;
+    recent = recent.filter(t => Date.now() - t < 60_000);
+    if (recent.push(Date.now()) > 5) return;
     setTimeout(() => signInLocal(wc).catch(err => console.error(err)), 300); // let the page finish going there
   };
   wc.on('did-navigate', check);
