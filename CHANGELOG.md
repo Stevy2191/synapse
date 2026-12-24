@@ -4,6 +4,23 @@ What's new in each Synapse release. Install or update with `synapse update` (alw
 Each release also has its own Docker image, `ghcr.io/stevy2191/synapse:<version>` (e.g. `:v1.1.0`),
 so you can go back to a known version if you ever need to.
 
+## v1.25.0 — December 2026
+
+### New: recording a meeting is easy to find and set up
+- **Record buttons** on **Home**, in the **top bar of every note**, and in the built-in **Meeting** template
+  (so meeting notes made from the calendar have one too). Record on Home makes the note for you, in
+  Meetings › month. If you already have your own “Meeting” template, it stays as it is — use the top bar.
+- **Synapse checks the setup before you record.** If the server has no speech model yet, the Record window says
+  so, and an admin can download the recommended one right there with one click.
+- **You can record before that's done.** The recording is kept and transcribed by itself as soon as the
+  model is ready (or once you choose AssemblyAI / Deepgram).
+
+### Fixed
+- **Try again** on a failed transcription kept using the old service after you had switched to another one.
+- The **AI summary and to-dos** could go missing if you clicked Try again and left the note before it finished.
+- A recording that finished uploading while its note **wasn't open** stayed on “Waiting to upload”.
+- Opening Synapse in a **second tab** while recording uploaded a half-finished copy.
+
 ## v1.24.1 — November 2026
 
 ### Security

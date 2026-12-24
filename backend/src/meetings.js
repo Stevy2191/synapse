@@ -15,7 +15,7 @@ import { Worker } from 'worker_threads';
 import { db, UPLOADS_DIR } from './db/index.js';
 import { DATA_DIR, JWT_SECRET } from './config.js';
 import { getSetting } from './settings.js';
-import { modelPaths } from './speech/models.js';
+import { modelPaths, onModelsReady } from './speech/models.js';
 import { sendTo, pushTo, isOnScreen } from './chat.js';
 import { resolveAccount, streamChat, logUsage } from './ai.js';
 
@@ -34,7 +34,7 @@ db.exec(`
     note_id TEXT,
     workspace_id TEXT,
     title TEXT NOT NULL DEFAULT 'Meeting',
-    status TEXT NOT NULL DEFAULT 'queued',   -- queued | transcribing | summarizing | done | failed
+    status TEXT NOT NULL DEFAULT 'queued',   -- queued | waiting (no speech model yet) | transcribing | summarizing | done | failed
     stage TEXT NOT NULL DEFAULT '',
     progress REAL NOT NULL DEFAULT 0,
     engine TEXT NOT NULL DEFAULT 'server',
@@ -129,6 +129,10 @@ export function savePrefs(userId, body) {
       body.auto_summary !== undefined ? (body.auto_summary ? 1 : 0) : r.auto_summary,
       body.auto_todos !== undefined ? (body.auto_todos ? 1 : 0) : r.auto_todos,
       encrypt(keys));
+  // Recordings waiting for a speech model on this server can go to the service just chosen instead.
+  if (engine !== 'server') {
+    for (const m of db.prepare("SELECT id FROM meetings WHERE user_id=? AND status='waiting' ORDER BY created_at").all(userId)) retry(m.id);
+  }
   return getPrefs(userId);
 }
 
@@ -198,7 +202,8 @@ export function retry(id, { speakers, engine } = {}) {
   if (!m.audio_file) throw new MeetingError(400, 'The recording was deleted, so it can’t be transcribed again');
   const fields = { status: 'queued', stage: 'Waiting…', progress: 0, error: null };
   if (speakers !== undefined) fields.speakers_hint = Math.max(0, Math.min(20, parseInt(speakers, 10) || 0));
-  if (engine && ENGINES[engine]) fields.engine = engine;
+  // Use the service chosen now, not the one chosen when it was recorded (that may be what failed).
+  fields.engine = engine && ENGINES[engine] ? engine : getPrefs(m.user_id).engine;
   update(id, fields);
   enqueue(id);
   return publicMeeting(row(id));
@@ -240,8 +245,16 @@ async function work() {
 
 export function startMeetings() {
   db.prepare("UPDATE meetings SET status='queued' WHERE status IN ('transcribing','summarizing')").run();
-  for (const m of db.prepare("SELECT id FROM meetings WHERE status='queued' ORDER BY created_at").all()) enqueue(m.id);
+  for (const m of db.prepare("SELECT id FROM meetings WHERE status IN ('queued','waiting') ORDER BY created_at").all()) enqueue(m.id);
 }
+
+/** A speech model is ready: transcribe the recordings that were waiting for one. */
+onModelsReady(() => {
+  for (const m of db.prepare("SELECT id FROM meetings WHERE status='waiting' ORDER BY created_at").all()) {
+    update(m.id, { status: 'queued', stage: 'Waiting…', progress: 0, error: null });
+    enqueue(m.id);
+  }
+});
 
 /** People waiting: position in the queue (0 = being worked on now). */
 export const queuePosition = id => queue.indexOf(id) + 1;
@@ -405,9 +418,11 @@ async function summarize(m, segs, prefs) {
 
 async function processMeeting(id) {
   let m = row(id);
-  if (!m || m.status !== 'queued') return;
+  if (!m || (m.status !== 'queued' && m.status !== 'waiting')) return;
   const file = audioPath(m);
   if (!file || !fs.existsSync(file)) throw new MeetingError(400, 'The recording file is missing');
+  // Recorded before transcribing was set up: keep it, and start by itself once a model is there.
+  if (m.engine === 'server' && !modelPaths()) { update(id, { status: 'waiting', stage: '', progress: 0, error: null }); return; }
   const prefsRaw = prefsRow(m.user_id);
   const prefs = { auto_summary: !!prefsRaw.auto_summary, auto_todos: !!prefsRaw.auto_todos };
   let last = 0;

@@ -11,7 +11,7 @@ import InboxView, { refreshInboxCount } from '../components/team/InboxView';
 import ActivityView from '../components/team/ActivityView';
 import HomeView from '../components/home/HomeView';
 import { useHome } from '../home/home';
-import { RecorderBar } from '../components/meetings/Recorder';
+import { RecorderBar, HomeRecordDialog } from '../components/meetings/Recorder';
 import FilePicker from '../components/files/FilePicker';
 import { retryUnsent } from '../meetings/client';
 import GraphView from '../components/graph/GraphView';
@@ -165,6 +165,7 @@ export default function AppPage() {
         {view === 'graph' ? <GraphView /> : view === 'tasks' ? <TasksView /> : view === 'trash' ? <TrashView /> : view === 'chat' ? <ChatView /> : view === 'ask' ? <AskView /> : view === 'cluster' ? <ClusterView /> : view === 'inbox' ? <InboxView /> : view === 'activity' ? <ActivityView /> : view === 'home' ? <HomeView /> : <><TabBar /><Editor /></>}
       </main>
       <RecorderBar />
+      <HomeRecordDialog />
       {templatePicker && <TemplatePicker mode="new" parentId={templatePicker.parentId ?? null} onClose={() => useStore.setState({ templatePicker: null })} />}
       {importOpen && <Suspense fallback={null}><ImportDialog onClose={() => useStore.setState({ importOpen: false })} /></Suspense>}
       {filesOpen && <FilePicker mode="browse" onClose={() => useStore.setState({ filesOpen: false })} />}

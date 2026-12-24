@@ -50,6 +50,10 @@ export function modelPaths() {
   };
 }
 
+let modelsReady = null;
+/** Called whenever a usable model was downloaded or chosen (meetings.js). */
+export const onModelsReady = fn => { modelsReady = fn; };
+
 let download = null; // { model, step, done, total, error }
 
 export function modelsStatus() {
@@ -113,6 +117,7 @@ export function startDownload(id) {
       }
       setSetting('speech_model', id);
       download = { ...download, step: 'Ready', finished: true };
+      if (modelPaths()) modelsReady?.();
     } catch (err) {
       download = { ...download, finished: true, error: err.message || String(err) };
       console.error('Speech model download failed:', err.message);
@@ -127,6 +132,7 @@ export function chooseModel(id) {
   if (!ASR_MODELS[id]) throw Object.assign(new Error('Unknown model'), { status: 400 });
   if (!asrInstalled(id)) throw Object.assign(new Error('Download that model first'), { status: 400 });
   setSetting('speech_model', id);
+  if (modelPaths()) modelsReady?.();
   return modelsStatus();
 }
 

@@ -320,6 +320,12 @@ docs/screenshots/     README images (WebP), taken from a seeded demo
   copies segments/speakers into its attrs when done (offline-readable, searchable via the Markdown
   fence) and inserts "### Summary" / "### Action items" (`- [ ] task (who) 📅 date`) below once.
   Online calls need getDisplayMedia (Chrome/Edge desktop; no iPad/phone). Needs https (secure context).
+  v1.25.0: Record buttons (Home → `recordOpen` + meetings/newMeeting.js: recording starts first, then the note is
+  made; note top bar; "ready" meeting block = `data-status="ready"` with no ids, in the built-in Meeting template,
+  replaced by the recording). SpeechSetup.jsx = "not set up yet" notice + one-click download (Record window and
+  waiting blocks). No model → status `waiting` (not failed), re-queued by onModelsReady / choosing a cloud engine.
+  Retry uses the person's current engine. Web Locks (`synapse-recording-<localId>`) stop a second tab uploading a
+  running recording. `summaryInserted` is only set when the summary really was inserted.
 - **Clusters** (built Nov 2026): AFFiNE-style collections; Sean chose the name "Clusters". Saved smart
   groups per workspace in `workspaces.settings.clusters` = `[{id, name, icon, match:'all'|'any',
   rules:[{field, op, value}], pinned:[noteIds], hidden:[noteIds], created_at}]`. Matching runs on the

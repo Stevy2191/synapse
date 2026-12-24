@@ -19,7 +19,7 @@ import {
   Eye, Edit, Columns, Tag, Type, Code2, Bold, Italic, Underline, List, ListOrdered, Code, Quote, Minus, Link,
   PanelLeft, PanelRight, ChevronRight, ArrowUpRight, ArrowDownLeft, Plus, Search, Image as ImageIcon, ListChecks, Download, MessageCircle, Sparkles, Users, History, Eye as EyeIcon, Lock, Globe,
 } from 'lucide-react';
-import { PanelTop, MessageSquareText, FolderInput } from 'lucide-react';
+import { PanelTop, MessageSquareText, FolderInput, Mic } from 'lucide-react';
 import RichToolbar from './RichToolbar';
 import FilePicker from '../files/FilePicker';
 import ReadTextDialog from '../ocr/ReadTextDialog';
@@ -363,7 +363,11 @@ export default function Editor() {
   const [readTextFor, setReadTextFor] = useState(null); // { source, mode, after, at }
   const [recordOpen, setRecordOpen] = useState(false);
   // The recorder attaches finished uploads to the open note's meeting block itself.
-  useEffect(() => { useRecorder.setState({ openNoteId: activeNote?.note?.id || null }); }, [activeNote?.note?.id]);
+  useEffect(() => {
+    useRecorder.setState({ openNoteId: activeNote?.note?.id || null });
+    return () => useRecorder.setState({ openNoteId: null }); // Home, Tasks…: no block on screen to attach it
+  }, [activeNote?.note?.id]);
+  const recording = useRecorder(s => s.state !== 'idle');
   const [published, setPublished] = useState(0); // number of live links for my note
   const [ownerShare, setOwnerShare] = useState(null); // { count } for my own notes
   const sharedByMe = useShares(s => s.sharedByMe);
@@ -850,10 +854,14 @@ export default function Editor() {
   const startMeeting = ({ mode, file, title }) => beginMeeting({
     mode, file, title, noteId: activeNote.note.id, workspaceId: activeNote.note.workspace_id,
     insert: (localId, t) => {
-      richEditorRef.current?.chain().focus().insertContent([
-        { type: 'meeting', attrs: { localId, title: t, status: mode === 'file' ? 'uploading' : 'recording', createdAt: Date.now() } },
-        { type: 'paragraph' },
-      ]).run();
+      const ed = richEditorRef.current;
+      if (!ed) return;
+      const block = { type: 'meeting', attrs: { localId, title: t, status: mode === 'file' ? 'uploading' : 'recording', createdAt: Date.now() } };
+      // A Record button in the note (Meeting template) turns into the recording.
+      let ready = null;
+      ed.state.doc.descendants((n, pos) => { if (!ready && n.type.name === 'meeting' && n.attrs.status === 'ready') ready = { from: pos, to: pos + n.nodeSize }; return !ready; });
+      if (ready) { ed.chain().insertContentAt(ready, block).run(); return; }
+      ed.chain().focus().insertContent([block, { type: 'paragraph' }]).run();
     },
     remove: localId => {
       const ed = richEditorRef.current;
@@ -1099,7 +1107,7 @@ export default function Editor() {
       {/* Breadcrumb bar */}
       <div style={topBar}>
         {sidebarButton}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flex: 1, fontSize: 13, color: 'var(--text-muted)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flex: 1, overflow: 'hidden', fontSize: 13, color: 'var(--text-muted)' }}>
           {guest
             ? <span style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}><Users size={14} />Shared with me</span>
             : <span style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}><WorkspaceIcon workspace={activeWorkspace} size={16} />{activeWorkspace?.name}</span>}
@@ -1156,8 +1164,13 @@ export default function Editor() {
           </button>
         )}
         {!isFolderNote && <button className={`btn-ghost${historyOpen ? ' on' : ''}`} onClick={() => { flushSave(); setHistoryOpen(h => !h); setNoteChat(null); setCommentsOpen(false); }} title="History — who changed what, and when">
-          <History size={15} /><span className="hide-narrow">History</span>
+          <History size={15} /><span className="hide-narrow hide-mid">History</span>
         </button>}
+        {isNote && editorMode === 'rich' && !guest && !readOnly && (
+          <button className="btn-ghost" disabled={recording} onClick={() => setRecordOpen(true)} title={recording ? 'A recording is already running' : 'Record a meeting — the transcript appears in this note'}>
+            <Mic size={15} /><span className="hide-narrow">Record</span>
+          </button>
+        )}
         {isNote && aiAllowed && !guest && (
           <button className={`btn-ghost${aiTarget ? ' on' : ''}`} onClick={() => (aiTarget ? setAiTarget(null) : openAi())} title="AI assistant — works on the selected text, or the whole note">
             <Sparkles size={15} /><span className="hide-narrow">AI</span>
@@ -1168,7 +1181,7 @@ export default function Editor() {
           {noteChatSummary?.unread > 0 && <span className="chat-dot-badge">{noteChatSummary.unread}</span>}
         </button>}
         {!guest && !readOnly && <button className="btn-ghost" onClick={() => { flushSave(); useStore.setState({ moveToFolder: activeNote.note.id }); }} title="Move to a folder">
-          <FolderInput size={15} /><span className="hide-narrow">Move</span>
+          <FolderInput size={15} /><span className="hide-narrow hide-mid">Move</span>
         </button>}
         {!guest && !isFolderNote && <button className="btn-ghost" onClick={() => { flushSave(); setExportOpen(true); }} title="Export as PDF, Word, Markdown…">
           <Download size={15} /><span className="hide-narrow">Export</span>
@@ -1176,7 +1189,7 @@ export default function Editor() {
         {railButton}
       </div>
       {exportOpen && <ExportDialog note={activeNote.note} onClose={() => setExportOpen(false)} />}
-      {recordOpen && <RecordDialog defaultTitle={/meeting|sync|standup|call/i.test(title) ? title : 'Meeting'} onBegin={startMeeting} onClose={() => setRecordOpen(false)} />}
+      {recordOpen && <RecordDialog defaultTitle={title && title !== 'Untitled' ? title : 'Meeting'} onBegin={startMeeting} onClose={() => setRecordOpen(false)} />}
       {readTextFor && <ReadTextDialog source={readTextFor.source} defaultMode={readTextFor.mode} onInsert={insertReadText} onClose={() => setReadTextFor(null)} />}
       {filePicker && <FilePicker mode="insert" onClose={() => setFilePicker(false)} onInsert={insertFile} />}
       {publishOpen && <PublishDialog note={{ ...activeNote.note, title }} onClose={() => setPublishOpen(false)} onLinksChanged={l => setPublished(l.filter(x => !x.expired).length)} />}

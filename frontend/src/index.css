@@ -1397,6 +1397,16 @@ body {
 .mtg-icon { color: var(--accent); flex-shrink: 0; }
 .mtg-title { font: 700 15px var(--font-sans); color: var(--text-primary); }
 .mtg-meta { font-size: 12px; color: var(--text-muted); }
+.mtg-ready { display: flex; align-items: center; gap: 10px; padding: 8px 10px; flex-wrap: wrap; }
+.mtg-ready .mtg-hint { margin: 0; }
+.mtg-record { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: none; border-radius: 8px; background: var(--accent); color: var(--accent-text, #fff); font: 600 13px var(--font-sans); cursor: pointer; }
+.mtg-record:disabled { opacity: .6; cursor: default; }
+.speech-setup { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-subtle); color: var(--text-primary); font: 13px/1.5 var(--font-sans); }
+.speech-setup.ok { border-color: var(--success); }
+.speech-setup p { margin: 0; }
+.speech-setup p svg { display: inline-block; vertical-align: -2px; margin-right: 3px; }
+.speech-setup .export-go { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 1500px) { .hide-mid { display: none; } }
 .mtg-status { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--text-secondary); flex-wrap: wrap; }
 .mtg-status.error { color: var(--danger); }
 .mtg-status .btn-ghost { display: inline-flex; align-items: center; gap: 5px; }
@@ -1840,6 +1850,7 @@ li[data-checked="true"] .task-when { opacity: .6; }
 .home-head p { margin: 4px 0 0; color: var(--text-muted); font-size: 14px; }
 .home-quick { display: flex; gap: 6px; flex-wrap: wrap; }
 .home-quick button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); color: var(--text-primary); font: 500 13px var(--font-sans); cursor: pointer; }
+.home-quick button:disabled { opacity: .5; cursor: default; }
 .home-quick button:hover, .home-quick button.on { border-color: var(--accent); background: var(--accent-subtle); }
 .home-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
 .home-fchip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border-subtle); background: var(--bg-elevated); color: var(--text-secondary); font: 500 12.5px var(--font-sans); cursor: pointer; }

@@ -32,6 +32,7 @@ export const useStore = create(
       activeChatId: null,         // the chat open on the Chats page
       tabs: {},                   // open tabs per workspace: { [wsId]: { items: [{ id, title, shared }], active } } (tabs/tabs.js)
       richToolbar: false,         // formatting bar fixed at the top of Write-mode notes (this device)
+      recordOpen: false,          // Home → Record: the Record window (Recorder.jsx)
       newNoteRequest: false,      // Home → New note: the sidebar opens its New window
       importOpen: false,          // the Import window (New → Import notes); rendered in AppPage
       filesOpen: false,           // the Files window (sidebar → Files); lives outside the sidebar so it stays open on phones

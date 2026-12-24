@@ -109,7 +109,7 @@ Install it to your home screen and it works like an app — online or off.
 - **Multi-user**: the first account is the admin, who adds everyone else
 - **Two-step verification**: authenticator apps (works with Bitwarden, 1Password…), passkeys (Face ID, Touch ID, Windows Hello, security keys) and recovery codes
 - **Easy install & maintenance**: one-line installer, HTTPS with or without a domain, notes on a local disk, Docker volume or network share, and a `synapse` command for updates, backups and fixes
-- **Meeting recording & transcripts**: record in the room or an online call, or upload a recording; transcript with who-said-what, audio player, AI summary and to-dos — transcribed free on your own server or with your AssemblyAI/Deepgram key
+- **Meeting recording & transcripts**: press **Record** on Home or in a note; record in the room or an online call, or upload a recording; transcript with who-said-what, audio player, AI summary and to-dos — transcribed free on your own server or with your AssemblyAI/Deepgram key
 - **Text recognition (OCR)**: copy or insert the text from pictures, screenshots, scanned PDFs and photos of whiteboards; handwriting (and Free Draw) to text via your AI; search finds words inside pictures — runs on your own server, and on the device when offline
 - **Home page**: today's meetings, to-dos due, pinned and recent notes, the inbox and every workspace at a glance — across all workspaces, each item clearly marked with its workspace; customisable
 - **Import**: bring notes in from Obsidian (vault folder), Notion (export .zip), Evernote (.enex) or OneNote (straight from your Microsoft account) — folders, pictures, files, checklists, tags and links come along

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FilePlus, CalendarDays, Search, Import, Settings2, Pin, PinOff, CheckCircle2, ChevronUp, ChevronDown, Eye, EyeOff,
-  Clock, Bell, FileText, Users, ArrowRight, X,
+  Clock, Bell, FileText, Users, ArrowRight, X, Mic,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../api';
@@ -19,6 +19,7 @@ import { monthEvents, eventDays, dayKey, timeRange } from '../../offline/calenda
 import { openDailyNote, openMeetingNote } from '../../offline/dailyNotes';
 import { isTeamWorkspace } from '../../team/team';
 import { kindInfo } from '../noteKinds';
+import { useRecorder } from '../../meetings/client';
 
 const ago = s => {
   const d = Date.now() / 1000 - s;
@@ -43,6 +44,7 @@ export function WsChip({ ws, small }) {
 export default function HomeView() {
   const { user, workspaces, notesTree, setSearchOpen } = useStore(s => ({ user: s.user, workspaces: s.workspaces, notesTree: s.notes, setSearchOpen: s.setSearchOpen }));
   const prefs = useHome(s => s.prefs);
+  const recording = useRecorder(s => s.state !== 'idle');
   const [filter, setFilter] = useState(null);        // workspace id, or null = all
   const [notes, setNotes] = useState(null);
   const [tasks, setTasks] = useState(null);
@@ -94,6 +96,7 @@ export default function HomeView() {
           <div className="home-quick">
             <button type="button" onClick={() => useStore.setState({ newNoteRequest: true, ...(useStore.getState().sidebarOpen ? {} : { sidebarOpen: true }) })}><FilePlus size={15} /> New note</button>
             <button type="button" onClick={async () => { const t = new Date(); await openDailyNote(t, (events || []).filter(e => eventDays(e).includes(dayKey(t)))); useStore.getState().setView('editor'); }}><CalendarDays size={15} /> Daily note</button>
+            <button type="button" disabled={recording} title={recording ? 'A recording is already running' : 'Record a meeting and get a transcript, in a new note'} onClick={() => useStore.setState({ recordOpen: true })}><Mic size={15} /> Record</button>
             <button type="button" onClick={() => setSearchOpen(true)}><Search size={15} /> Search</button>
             <button type="button" onClick={() => useStore.setState({ importOpen: true })}><Import size={15} /> Import</button>
             <button type="button" className={customize ? 'on' : ''} onClick={() => setCustomize(c => !c)} title="Choose and arrange the boxes"><Settings2 size={15} /> Customize</button>

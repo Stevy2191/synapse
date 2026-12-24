@@ -33,7 +33,7 @@ function has(n, what) {
   switch (what) {
     case 'open_tasks': return /data-checked="false"|^\s*[-*] \[ \]/m.test(t);
     case 'tasks': return /data-type="taskList"|^\s*[-*] \[[ xX]\]/m.test(t);
-    case 'meeting': return /data-meeting=|```synapse-meeting/.test(t);
+    case 'meeting': return /data-(meeting|local-id)="[^"]|```synapse-meeting\n\{"id":(?!null,"localId":null)/.test(t); // not an unused Record button
     case 'pictures': return /<img |!\[[^\]]*\]\(data:image/.test(t);
     case 'files': return /data-file=|\[📎/.test(t);
     case 'links': return /\[\[[^\]]+\]\]|class="wiki-link"/.test(t);

@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Mic, MonitorSpeaker, Upload, Square, Pause, Play, X, Loader2, Info } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Modal } from '../chat/ChatDialogs';
+import SpeechSetup from './SpeechSetup';
+import { recordInNewNote } from '../../meetings/newMeeting';
+import { useStore } from '../../stores/useStore';
 import { useRecorder, canRecord, canRecordScreenAudio, uploadAudioFile, discardRecording, errorText, clock } from '../../meetings/client';
 
 /**
@@ -23,6 +26,7 @@ export function RecordDialog({ onBegin, onClose, defaultTitle = 'Meeting' }) {
     <Modal title="Record a meeting" onClose={() => !busy && onClose()} width={540}>
       <input className="chat-field" value={title} onChange={e => setTitle(e.target.value)} placeholder="Meeting name" style={{ width: '100%', marginBottom: 12 }} />
       {!secure && <p className="backup-warning"><Info size={13} /> <span>Browsers only allow recording on https:// addresses. Open Synapse at its https address to record — you can still upload a recording below.</span></p>}
+      <SpeechSetup />
       <div className="rec-choices">
         <button type="button" className="rec-choice" disabled={busy || !secure || !canRecord()} onClick={() => go('mic')}>
           <Mic size={20} />
@@ -43,6 +47,13 @@ export function RecordDialog({ onBegin, onClose, defaultTitle = 'Meeting' }) {
       {busy && <p className="chat-pop-note"><Loader2 size={14} className="spin" /> Starting…</p>}
     </Modal>
   );
+}
+
+/** Record on Home: choose how to record, and the meeting gets a note of its own. */
+export function HomeRecordDialog() {
+  const open = useStore(s => s.recordOpen);
+  if (!open) return null;
+  return <RecordDialog onBegin={recordInNewNote} onClose={() => useStore.setState({ recordOpen: false })} />;
 }
 
 /** Start: insert the block (via insert(localId, title)), then record or upload. */

@@ -21,6 +21,7 @@ export const STARTERS = [
   { title: 'Meeting', icon: '🤝', desc: 'Used for meeting notes made from the calendar',
     html: p('<strong>When:</strong> {{when}}') + p('<strong>Where:</strong> {{location}}') + p('<strong>Join:</strong> {{join}}')
       + p('<strong>Attendees:</strong> {{attendees}}') + p('<strong>Day:</strong> {{day}}')
+      + '<div data-meeting="" data-status="ready" data-title="Meeting">Record this meeting</div>'
       + h2('Agenda') + bullets('') + h2('Notes') + p('') + h2('Action items') + todo() },
   { title: 'Daily note', icon: '📅', desc: 'Used for the daily note made from the calendar',
     html: p('<em>{{date}}</em>') + h2('Meetings') + p('{{meetings}}') + h2('To-do') + todo() + h2('Notes') + p('') },

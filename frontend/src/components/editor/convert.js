@@ -34,7 +34,7 @@ export function markdownToHtml(md) {
       });
       segments.forEach((s, i) => { s.end = segments[i + 1]?.start ?? meta.duration ?? s.start; });
       const div = doc.createElement('div');
-      if (meta.id) div.setAttribute('data-meeting', meta.id);
+      div.setAttribute('data-meeting', meta.id || '');
       if (meta.localId) div.setAttribute('data-local-id', meta.localId);
       div.setAttribute('data-title', meta.title || 'Meeting');
       div.setAttribute('data-status', meta.status || 'processing');

@@ -19,6 +19,8 @@ export const getMeetingPrefs = () => api.get('/meetings/prefs').then(r => r.data
 export const saveMeetingPrefs = body => api.put('/meetings/prefs', body).then(r => r.data);
 
 async function uploadRecording(rec, onProgress) {
+  // A note made a moment ago has to be on the server before a recording can belong to it.
+  if (rec.noteId) await import('../offline/sync').then(m => m.syncNow()).catch(() => {});
   const form = new FormData();
   const ext = /mp4|m4a|aac/.test(rec.mime) ? 'm4a' : /ogg/.test(rec.mime) ? 'ogg' : /mpeg|mp3/.test(rec.mime) ? 'mp3' : /wav/.test(rec.mime) ? 'wav' : 'webm';
   form.append('audio', rec.blob || new Blob(rec.chunks, { type: rec.mime }), rec.fileName || `meeting.${ext}`);
@@ -44,6 +46,21 @@ function announce(localId, meeting) {
   window.dispatchEvent(new CustomEvent('synapse:meeting-uploaded', { detail: { localId, meeting } }));
 }
 
+/**
+ * Hold a recording while this tab is making or uploading it, so another Synapse tab doesn't upload it
+ * too. Browsers release the lock by themselves when the tab closes. Returns release(), or null if
+ * another tab has it. (Without Web Locks — plain http — there's no recording either; just go on.)
+ */
+function claim(localId) {
+  if (!navigator.locks) return Promise.resolve(() => {});
+  return new Promise(resolve => {
+    navigator.locks.request(`synapse-recording-${localId}`, { ifAvailable: true }, lock => {
+      if (!lock) { resolve(null); return undefined; }
+      return new Promise(release => resolve(release));
+    }).catch(() => resolve(() => {}));
+  });
+}
+
 /** Upload a kept recording (retries are safe: it's removed from the device only after success). */
 export async function sendRecording(rec, onProgress) {
   const meeting = await uploadRecording(rec, onProgress);
@@ -62,16 +79,32 @@ async function attachToSavedNote(noteId, localId, meetingId) {
   const note = await d.get('notes', noteId);
   if (!note?.rich_content?.includes(`data-local-id="${localId}"`) || note.rich_content.includes(`data-meeting="${meetingId}"`)) return;
   if (openNoteId === noteId) return; // the open editor updates its own block
-  const html = note.rich_content.replace(`data-local-id="${localId}"`, `data-local-id="${localId}" data-meeting="${meetingId}" data-status="processing"`);
-  await saveNote(noteId, { rich_content: html });
+  const doc = new DOMParser().parseFromString(note.rich_content, 'text/html');
+  const el = doc.querySelector(`div[data-local-id="${localId}"]`);
+  if (!el) return;
+  el.setAttribute('data-meeting', meetingId);
+  el.setAttribute('data-status', 'processing');
+  const html = doc.body.innerHTML;
+  const [{ htmlToMarkdown }, { useStore }] = await Promise.all([import('../components/editor/convert'), import('../stores/useStore')]);
+  await saveNote(noteId, { rich_content: html, content: htmlToMarkdown(html) });
+  // Still the current note, only not on screen (Home, Tasks…): show the new text when they go back.
+  const active = useStore.getState().activeNote;
+  if (active?.note?.id === noteId) useStore.setState({ activeNote: { ...active, note: { ...active.note, rich_content: html, content: htmlToMarkdown(html) } } });
 }
 
 /** Try again to upload recordings left from a failed upload / closed tab. */
 export async function retryUnsent() {
-  for (const rec of await unsentRecordings()) {
-    if (useRecorder.getState().localId === rec.localId) continue; // still recording
-    if (!rec.chunks?.length && !rec.blob) { await forget(rec.localId); continue; }
-    try { await sendRecording(rec); toast.success(`Uploaded the recording “${rec.title || 'Meeting'}”`); } catch { /* offline: later */ }
+  for (const { localId } of await unsentRecordings()) {
+    if (useRecorder.getState().localId === localId) continue; // still recording
+    const release = await claim(localId);
+    if (!release) continue; // another tab is recording or uploading it
+    try {
+      const rec = (await unsentRecordings()).find(r => r.localId === localId); // may be done by now
+      if (!rec) continue;
+      if (!rec.chunks?.length && !rec.blob) { await forget(localId); continue; }
+      await sendRecording(rec);
+      toast.success(`Uploaded the recording “${rec.title || 'Meeting'}”`);
+    } catch { /* offline: later */ } finally { release(); }
   }
 }
 
@@ -88,6 +121,8 @@ function pickMime() {
 }
 
 let media = null; // { recorder, streams, ctx, analyser, timer, chunks }
+let release = null; // lets go of the recording (claim)
+const letGo = () => { release?.(); release = null; };
 
 export const useRecorder = create((set, get) => ({
   state: 'idle',        // idle | recording | paused | stopping | uploading
@@ -146,6 +181,7 @@ export const useRecorder = create((set, get) => ({
     // If the person stops sharing from the browser's own bar, stop the recording too.
     streams.forEach(s => s.getVideoTracks().forEach(t => { t.onended = () => { if (get().state === 'recording' || get().state === 'paused') get().stop(); }; }));
     recorder.start(10_000); // a chunk every 10 s, kept on the device as we go
+    release = await claim(localId);
     const buf = new Uint8Array(analyser.fftSize);
     const timer = setInterval(() => {
       analyser.getByteTimeDomainData(buf);
@@ -156,6 +192,12 @@ export const useRecorder = create((set, get) => ({
     media = { recorder, streams, ctx, timer, rec };
     set({ state: 'recording', localId, noteId, workspaceId, title: rec.title, mode, startedAt: Date.now(), elapsedBefore: 0, level: 0, progress: 0 });
     window.addEventListener('beforeunload', warnUnload);
+  },
+
+  /** The note was made after recording started (Record on Home). */
+  attachNote(noteId, workspaceId) {
+    if (media) Object.assign(media.rec, { noteId, workspaceId });
+    set({ noteId, workspaceId });
   },
 
   pause() {
@@ -194,6 +236,7 @@ export const useRecorder = create((set, get) => ({
     const rec = media?.rec;
     if (media) await get().stop();
     if (rec) await forget(rec.localId);
+    letGo();
     set({ state: 'idle', localId: null });
     return rec;
   },
@@ -211,7 +254,7 @@ export const useRecorder = create((set, get) => ({
       set({ state: 'idle', localId: null });
       if (!err.response) toast('You’re offline — the recording is saved on this device and will upload when you’re back online.', { icon: '💾', duration: 7000 });
       throw err;
-    }
+    } finally { letGo(); }
   },
 
   elapsed() {
@@ -225,14 +268,16 @@ function warnUnload(e) { e.preventDefault(); e.returnValue = ''; }
 /** Throw away a recording kept on this device. */
 export async function discardRecording(localId) {
   if (localId) await forget(localId);
+  letGo();
   useRecorder.setState({ state: 'idle', localId: null });
 }
 
 /** Upload an existing audio file (voice memo, Teams recording…) as a meeting. */
 export async function uploadAudioFile(file, { localId, noteId, workspaceId, title }) {
   const rec = { localId, noteId, workspaceId, title: title || file.name.replace(/\.[^.]+$/, ''), mime: file.type || 'audio/mpeg', blob: file, fileName: file.name };
+  const done = await claim(localId);
   await keep(rec);
-  return sendRecording(rec);
+  try { return await sendRecording(rec); } finally { done?.(); }
 }
 
 export const clock = t => {

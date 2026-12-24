@@ -4,6 +4,7 @@
 // normal note text, so they show up in Tasks, search and exports.
 //
 // Stored as <div data-meeting="<id>" data-local-id data-title data-status data-duration
+//   (data-status="ready" with no ids = just a Record button, as in the Meeting template)
 //   data-segments='[{start,end,speaker,text}]' data-speakers='{"0":"Name"}' data-summary-inserted>
 // Markdown: ```synapse-meeting fence (convert.js).
 import { useEffect, useRef, useState } from 'react';
@@ -11,6 +12,9 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { Mic, Loader2, AlertTriangle, RotateCcw, Trash2, Copy, MoreHorizontal, Upload, Square, Pause, Play, ChevronDown, ChevronUp } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useStore } from '../../stores/useStore';
+import { isTemplate } from '../../templates/templates';
+import SpeechSetup from './SpeechSetup';
 import { useRecorder, getMeeting, audioLink, renameSpeakers, retryMeeting, deleteMeetingAudio, retryUnsent, errorText, clock } from '../../meetings/client';
 
 const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#ef4444', '#8b5cf6', '#84cc16'];
@@ -64,6 +68,7 @@ function MeetingView({ node, updateAttributes, editor, getPos, deleteNode }) {
   // While transcribing: follow progress (live events + a slow poll as a fallback).
   useEffect(() => {
     if (!a.meetingId || a.status === 'done') return undefined;
+    finishing.current = false;
     let stop = false;
     const load = async () => {
       try {
@@ -80,9 +85,11 @@ function MeetingView({ node, updateAttributes, editor, getPos, deleteNode }) {
     return () => { stop = true; clearInterval(t); window.removeEventListener('synapse:meeting-update', on); };
   }, [a.meetingId, a.status]);
 
+  const finishing = useRef(false);
   const finish = mm => {
-    if (!editable) return;
-    updateAttributes({ status: 'done', segments: mm.transcript || [], speakers: mm.speaker_names || {}, duration: mm.duration || 0, summaryInserted: a.summaryInserted || !(mm.summary || mm.actions?.length) });
+    if (!editable || finishing.current) return;
+    finishing.current = true; // the live event and the poll can both arrive
+    updateAttributes({ status: 'done', segments: mm.transcript || [], speakers: mm.speaker_names || {}, duration: mm.duration || 0 });
     if (!a.summaryInserted && (mm.summary || mm.actions?.length)) {
       import('../editor/convert').then(({ markdownToHtml }) => {
         const parts = [];
@@ -117,7 +124,7 @@ function MeetingView({ node, updateAttributes, editor, getPos, deleteNode }) {
     setMenu(false);
     const n = prompt('Transcribe again. How many people spoke? (leave empty to let Synapse work it out)', '');
     if (n === null) return;
-    try { await retryMeeting(a.meetingId, { speakers: parseInt(n, 10) || 0 }); updateAttributes({ status: 'processing', summaryInserted: true }); toast.success('Transcribing again'); } catch (err) { toast.error(errorText(err)); }
+    try { setM(await retryMeeting(a.meetingId, { speakers: parseInt(n, 10) || 0 })); updateAttributes({ status: 'processing' }); toast.success('Transcribing again'); } catch (err) { toast.error(errorText(err)); }
   };
   const dropAudio = async () => {
     setMenu(false);
@@ -139,6 +146,19 @@ function MeetingView({ node, updateAttributes, editor, getPos, deleteNode }) {
   const speakerIds = [...new Set((a.segments || []).map(s => s.speaker).filter(x => x !== null && x !== undefined))];
 
   let body;
+  if (a.status === 'ready' && !a.meetingId && !a.localId) {
+    // Waiting to be recorded: a button. In the template itself it's only a picture of one.
+    const { notes, activeNote } = useStore.getState();
+    const inTemplate = isTemplate(activeNote?.note?.id, notes || []);
+    return (
+      <NodeViewWrapper className="mtg mtg-ready" contentEditable={false} data-drag-handle="">
+        <button type="button" className="mtg-record" disabled={!editable || inTemplate} onClick={() => editor.emit('synapse:record')}><Mic size={15} /> Record this meeting</button>
+        <span className="mtg-hint">{inTemplate ? 'Notes made from this template get this button.' : 'Get a transcript of who said what.'}</span>
+        <span style={{ flex: 1 }} />
+        {editable && <button type="button" className="btn-ghost danger-hover" title="Remove this button" onClick={() => deleteNode()}><Trash2 size={13} /></button>}
+      </NodeViewWrapper>
+    );
+  }
   if (!a.meetingId) {
     if (rec && (rec.state === 'recording' || rec.state === 'paused')) {
       body = (
@@ -166,7 +186,9 @@ function MeetingView({ node, updateAttributes, editor, getPos, deleteNode }) {
     }
   } else if (a.status !== 'done') {
     const failed = m?.status === 'failed';
-    body = failed ? (
+    body = m?.status === 'waiting' ? (
+      <SpeechSetup recorded />
+    ) : failed ? (
       <div className="mtg-status error">
         <AlertTriangle size={15} /> <span>{m.error || 'Transcription failed'}</span>
         <span style={{ flex: 1 }} />

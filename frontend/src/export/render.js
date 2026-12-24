@@ -205,6 +205,7 @@ async function renderBody(note, ctx) {
   }
   // Meeting recordings: the transcript, as text
   for (const el of [...body.querySelectorAll('div[data-meeting], div[data-local-id]')]) {
+    if (el.getAttribute('data-status') === 'ready') { el.remove(); continue; } // an unused Record button
     let segs = [], speakers = {};
     try { segs = JSON.parse(el.getAttribute('data-segments') || '[]'); } catch { /* none */ }
     try { speakers = JSON.parse(el.getAttribute('data-speakers') || '{}'); } catch { /* none */ }

@@ -8,6 +8,7 @@ import { useStore } from '../stores/useStore';
 import { createNote, saveNote, openNote, getWorkspaceNotes } from './sync';
 import { dayKey, timeRange } from './calendar';
 import { addTaskToNote, upsertListItem } from './tasks';
+import { htmlToMarkdown } from '../components/editor/convert';
 import { templateNamed, renderTemplate, dateVars } from '../templates/templates';
 
 const FOLDER = 'Daily notes';
@@ -120,6 +121,27 @@ export async function ensureMeetingNote(event, date, dayEvents = []) {
     const name = cleanTitle(event.title);
     await upsertListItem(workspaceId, dailyNote.id, 'Meetings', `${timeRange(event)} — [[${title}]]`, t => t.includes(name));
   }
+  return note;
+}
+
+/** A new note for a meeting that isn't on the calendar (Home → Record), from the Meeting template. */
+export async function newMeetingNote(name, change = html => html) {
+  const workspaceId = activeWorkspaceId();
+  if (!workspaceId) return null;
+  const now = new Date();
+  const base = `${cleanTitle(name) || 'Meeting'} · ${shortDate(now)}`;
+  let title = base;
+  for (let i = 2; await findByTitle(workspaceId, title); i++) title = `${base} (${i})`; // eslint-disable-line no-await-in-loop
+  const meetings = await folder(workspaceId, 'Meetings', null, 'Notes from meetings, created from the calendar. One folder per month.');
+  const month = await folder(workspaceId, monthName(now), meetings.id);
+  const time = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const r = renderTemplate(await templateNamed(workspaceId, 'Meeting'), {
+    ...dateVars(now), title, meeting: cleanTitle(name), when: `${longDate(now)}, ${time}`,
+    location: '', join: '', attendees: { list: [] }, calendar: '', day: '',
+  });
+  const html = change(r.rich_content);
+  const note = await createNote({ workspace_id: workspaceId, parent_id: month.id, title, editor_mode: 'rich' });
+  await saveNote(note.id, { rich_content: html, content: htmlToMarkdown(html), tags: [...new Set(['meeting', ...r.tags])] });
   return note;
 }
 
