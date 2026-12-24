@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../api';
 import { useStore } from '../stores/useStore';
 import Logo from '../components/Logo';
-import { KeyRound, ShieldCheck, ArrowLeft } from 'lucide-react';
-import { passkeySupport, signInWithPasskey } from '../passkeys';
+import { KeyRound, ShieldCheck, ArrowLeft, ExternalLink } from 'lucide-react';
+import { passkeySupport, signInWithPasskey, inDesktopApp, signInWithBrowser, finishBrowserSignIn } from '../passkeys';
 
 export default function AuthPage() {
   const [mode, setMode] = useState('login');
@@ -35,8 +35,25 @@ export default function AuthPage() {
         ? `Recovery code used. ${data.recovery_codes_left} left. Make new ones in Settings → Security.`
         : 'That was your last recovery code. Make new ones in Settings → Security.', { icon: '🔑', duration: 8000 });
     }
-    navigate('/');
+    // Came here from the desktop app's "sign in through the browser"? Go back to it.
+    const back = sessionStorage.getItem('synapse.afterLogin');
+    sessionStorage.removeItem('synapse.afterLogin');
+    navigate(back?.startsWith('/desktop-signin?') ? back : '/');
   };
+
+  // Desktop app: back from the browser with a one-time code.
+  const desktop = inDesktopApp();
+  const codeUsed = useRef(false);
+  useEffect(() => {
+    const desktopCode = new URLSearchParams(location.search).get('desktop_code');
+    if (!desktop || !desktopCode || codeUsed.current) return;
+    codeUsed.current = true;
+    navigate('/login', { replace: true });
+    finishBrowserSignIn(desktopCode).then(finish).catch(err => toast.error(err.response?.data?.error || err.message));
+  }, []);
+  const browserSignIn = () => signInWithBrowser()
+    .then(() => toast('Finish signing in in your browser, then come back here.', { icon: '🔑', duration: 8000 }))
+    .catch(err => toast.error(err.message));
 
   const usePasskey = async (mfaToken) => {
     setLoading(true);
@@ -161,7 +178,9 @@ export default function AuthPage() {
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
               {mfa.methods.includes('passkey') && (
-                passkeys.ok
+                desktop
+                  ? <button onClick={browserSignIn} style={secondaryBtn}><ExternalLink size={15} /> Sign in with your browser</button>
+                  : passkeys.ok
                   ? <button onClick={() => usePasskey(mfa.token)} disabled={loading} style={secondaryBtn}><KeyRound size={15} /> Use a passkey</button>
                   : <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>{passkeys.reason}</p>
               )}
@@ -270,14 +289,23 @@ export default function AuthPage() {
         </button>
         </form>
 
-        {mode === 'login' && !status.setupRequired && passkeys.ok && (
+        {mode === 'login' && !status.setupRequired && (passkeys.ok || desktop) && (
           <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '18px 0 0', color: 'var(--text-muted)', fontSize: 12 }}>
               <span style={{ flex: 1, height: 1, background: 'var(--border)' }} /> or <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
             </div>
-            <button onClick={() => usePasskey()} disabled={loading} style={{ ...secondaryBtn, marginTop: 14 }}>
-              <KeyRound size={15} /> Sign in with a passkey
-            </button>
+            {desktop ? (
+              <>
+                <button onClick={browserSignIn} style={{ ...secondaryBtn, marginTop: 14 }}>
+                  <ExternalLink size={15} /> Sign in with your browser
+                </button>
+                <p style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 12, marginTop: 8 }}>Use this for passkeys.</p>
+              </>
+            ) : (
+              <button onClick={() => usePasskey()} disabled={loading} style={{ ...secondaryBtn, marginTop: 14 }}>
+                <KeyRound size={15} /> Sign in with a passkey
+              </button>
+            )}
           </>
         )}
 

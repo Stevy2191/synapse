@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:"><title>Test call recording</title><link rel="stylesheet" href="style.css"></head><body>
+<h1>Test call recording</h1>
+<p>Start this during a Zoom or Teams call, or while a video is playing. Speak too. macOS may ask for access the first time. Nothing leaves this Mac.</p>
+<div>Your microphone</div><div class="meter"><i id="m-mic"></i></div>
+<div>The other people (sound from this Mac)</div><div class="meter"><i id="m-call"></i></div>
+<div class="row"><button id="start">Start test</button><button id="stop" disabled>Stop</button></div>
+<p id="msg" role="status"></p>
+<div id="result" hidden><audio id="audio" controls></audio><pre id="report"></pre><button id="copy" class="plain">Copy result</button></div>
+<script src="test.js"></script></body></html>

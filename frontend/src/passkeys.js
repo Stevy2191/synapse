@@ -3,7 +3,30 @@
 import { startRegistration, startAuthentication } from '@simplewebauthn/browser';
 import api from './api';
 
+/** Inside the Synapse desktop app, where macOS doesn't offer passkeys (see desktop/README.md). */
+export const inDesktopApp = () => /\bSynapseApp\//.test(navigator.userAgent);
+
+const VERIFIER = 'synapse.desktopVerifier';
+const base64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/** Desktop app: continue signing in in the normal browser. It comes back through finishBrowserSignIn. */
+export async function signInWithBrowser() {
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  localStorage.setItem(VERIFIER, verifier);
+  window.open(`/desktop-signin?challenge=${base64url(new Uint8Array(hash))}`, '_blank'); // the app opens this outside
+}
+
+export async function finishBrowserSignIn(code) {
+  const verifier = localStorage.getItem(VERIFIER);
+  if (!verifier) throw new Error('Start signing in from this window.');
+  localStorage.removeItem(VERIFIER);
+  const { data } = await api.post('/auth/desktop/token', { code, verifier });
+  return data;
+}
+
 export function passkeySupport() {
+  if (inDesktopApp()) return { ok: false, reason: 'Open Synapse in your browser to add a passkey. You can then sign in to this app through the browser.' };
   if (typeof window === 'undefined' || !window.PublicKeyCredential) {
     return { ok: false, reason: 'This browser doesn’t support passkeys.' };
   }

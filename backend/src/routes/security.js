@@ -1,6 +1,7 @@
 // Two-step verification routes (mounted under /api/auth).
 import { Router } from 'express';
 import { lockedFor, recordFailure, clearFailures } from '../middleware/accountGuard.js';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import {
   generateRegistrationOptions, verifyRegistrationResponse,
@@ -101,6 +102,27 @@ router.post('/passkey/verify', limiter, async (req, res, next) => {
     if (!result.verified) throw new HttpError(401, 'The passkey couldn’t be verified.');
     db.prepare('UPDATE passkeys SET counter=?, last_used_at=unixepoch() WHERE id=?').run(result.authenticationInfo.newCounter, row.id);
     res.json(sessionFor(row.user_id));
+  } catch (err) { next(err); }
+});
+
+// ── Signing in to the desktop app through the browser ───────────────────────
+// macOS only offers passkeys to browsers and to apps from paid Apple developer accounts, so the app
+// opens the normal browser. Someone signed in there confirms, and the app gets a code that works once
+// and only together with the secret the app made (`challenge` is that secret's SHA-256, as in OAuth PKCE).
+router.post('/desktop/code', requireAuth, limiter, (req, res, next) => {
+  try {
+    const challenge = String(req.body?.challenge || '');
+    if (!/^[A-Za-z0-9_-]{43}$/.test(challenge)) throw new HttpError(400, 'Start again from the Synapse app.');
+    res.json({ code: saveChallenge({ purpose: 'desktop', challenge, userId: req.user.id }) });
+  } catch (err) { next(err); }
+});
+
+router.post('/desktop/token', limiter, (req, res, next) => {
+  try {
+    const c = takeChallenge(req.body?.code, 'desktop');
+    const got = crypto.createHash('sha256').update(String(req.body?.verifier || '')).digest('base64url');
+    if (got !== c.challenge || !db.prepare('SELECT 1 FROM users WHERE id=?').get(c.userId)) throw new HttpError(401, 'That sign-in didn’t come from this app. Please try again.');
+    res.json(sessionFor(c.userId));
   } catch (err) { next(err); }
 });
 
