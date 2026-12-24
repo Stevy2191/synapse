@@ -186,6 +186,8 @@ frontend/src/
   themes/index.js     themes as CSS variables; index.css has most component CSS
 install.sh            one-line installer (modes home|proxy|https|lan-https, storage folder|volume|smb,
                       optional self-hosted draw.io); wrapped in { } so curl|bash is safe
+desktop/              Mac app (Electron, test build): loads the person's server, answers getDisplayMedia with its own frame +
+                      'loopback' sound (no picker, no screen-recording access). Build + signing: desktop/README.md
 scripts/synapse       the `synapse` CLI installed on the server (status, update, backup, drawio on|off …)
 docs/screenshots/     README images (WebP), taken from a seeded demo
 ```
